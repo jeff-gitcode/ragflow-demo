@@ -1,21 +1,38 @@
 # RAGFlow Simple POC — Cobalt Ledger
 
-Source of truth: `docs/ragflow-poc-plan.md` (prompts: `docs/ragflow-poc-prompts.md`).
+**Status:** Phase 0–6 PASS · last live E2E `20261226T052619Z` (1/1 test passed).
+**Stack:** RAGFlow v1.1.0 (patched Go client) · host Ollama CUDA · Langfuse v4.101 · `e2e-inc/e2e`.
+
+Read-only POC over 5 Markdown documents (`cobalt-ledger-docs`, 41 chunks) and `cobalt-ledger-assistant`: grounded answers with citations, honest unanswerable refusal, direct retrieval and OpenAI-compatible API checks, native Langfuse traces, repeatable evaluation via `scripts/eval.py`, and a 24-step live UI/API video with subtitles, voiceover, and an Allure 3 report.
+
+**Docs:** [Plan](docs/ragflow-poc-plan.md) · [Prompts](docs/ragflow-poc-prompts.md) · [Tooling](docs/tooling.md) · [Runbook](docs/user-runbook.md) · [Repository map](#repository-map) · [Known limitations](#known-limitations)
+
+## Live journey preview
+
 ![Cobalt Ledger POC live user journey](assets/user-journey.gif)
 
 *8× sped-up silent preview (62.5 s) of the 8 m 21 s narrated live journey — [full WebM](evidence/phase6/20261226T052619Z/e2e-artifacts/video.webm) · [subtitles](evidence/phase6/20261226T052619Z/e2e-artifacts/narration.srt) · [Allure 3 report](evidence/phase6/20261226T052619Z/allure-report/index.html)*
 
-## Running stack
+## Quick start
 
-- **RAGFlow v1.1.0** checkout: `infra/ragflow` (`git rev-parse HEAD` = `43ee1ef65c11b15f6979c7a487fed7cc47a3da98`, tag `v1.1.0`).
-  - **Plan revision (user-approved):** `internal/service/langfuse.go` is patched to use Langfuse v4 batch ingestion (`/api/public/ingestion`, proper JSON event bodies); the derived image is `ragflow-poc:v1.1.0` (built from `infra/ragflow-poc.Dockerfile`, diff in `infra/langfuse-v4.patch`).
-  - Compose services: `es01`, `mysql`, `minio`, `kvrocks`, `nats`, `ragflow-cpu`.
-  - Host ports: web `8080` / HTTPS `8443`, API `9380`, admin `9381`, MinIO `9100`/`9101`, Kvrocks `6381`, ES `1200`, MySQL `3306`, NATS `4222`/`8222`.
-- **Host Ollama** (inside WSL2 Ubuntu, CUDA RTX 4050): `http://0.0.0.0:11434` so containers can reach it at `http://host.docker.internal:11434`.
-  - Chat model: `openbmb/minicpm5-2b` (Ollama tag `openbmb/minicpm5-2b:latest`).
-  - Embedding model: `qwen3-embedding:0.6b`.
-- **Langfuse v4.101** already running at `http://localhost:3000` (containers reach it at `http://host.docker.internal:3000`).
-  - `/d/dev/langfuse/docker-compose.yml` sets `LANGFUSE_MIGRATION_V4_WRITE_MODE=${LANGFUSE_MIGRATION_V4_WRITE_MODE:-dual}`; web and worker were recreated to enable `/api/public/ingestion` for RAGFlow's patched client.
+**Prerequisites:** WSL2 Ubuntu, Docker Compose, host Ollama on CUDA listening at `0.0.0.0:11434`, existing Langfuse v4.101 at `http://localhost:3000`, and gitignored `.env` files populated (see [Configuration and secrets](#configuration-and-secrets)).
+
+```bash
+cd /mnt/d/dev/ragflow-demo
+
+# 1) start host Ollama (CUDA) if not running
+OLLAMA_HOST=0.0.0.0:11434 nohup setsid ollama serve >/tmp/ollama-serve.log 2>&1 &
+
+# 2) start RAGFlow v1.1.0 and verify health
+(cd infra/ragflow/docker && docker compose -f docker-compose.yml up -d)
+./infra/health.sh
+
+# 3) evaluate the POC
+python3 scripts/eval.py --self-test
+python3 scripts/eval.py
+```
+
+`scripts/eval.py` reads `RAGFLOW_API_BASE`, `RAGFLOW_API_KEY`, `RAGFLOW_DATASET_ID`, `RAGFLOW_CHAT_ID`, `RAGFLOW_CHAT_MODEL` from the environment or the gitignored root `.env`.
 
 ## Configuration and secrets
 
@@ -34,30 +51,27 @@ Source of truth: `docs/ragflow-poc-plan.md` (prompts: `docs/ragflow-poc-prompts.
 - Langfuse project keys were taken from the existing local Langfuse deployment
   and configured in RAGFlow via `POST /api/v1/langfuse/api-key` (see Phase 5 below).
 
-## Start / verify
+## Running stack
+
+- **RAGFlow v1.1.0** checkout: `infra/ragflow` (`git rev-parse HEAD` = `43ee1ef65c11b15f6979c7a487fed7cc47a3da98`, tag `v1.1.0`).
+  - **Plan revision (user-approved):** `internal/service/langfuse.go` is patched to use Langfuse v4 batch ingestion (`/api/public/ingestion`, proper JSON event bodies); the derived image is `ragflow-poc:v1.1.0` (built from `infra/ragflow-poc.Dockerfile`, diff in `infra/langfuse-v4.patch`).
+  - Compose services: `es01`, `mysql`, `minio`, `kvrocks`, `nats`, `ragflow-cpu`.
+  - Host ports: web `8080` / HTTPS `8443`, API `9380`, admin `9381`, MinIO `9100`/`9101`, Kvrocks `6381`, ES `1200`, MySQL `3306`, NATS `4222`/`8222`.
+- **Host Ollama** (inside WSL2 Ubuntu, CUDA RTX 4050): `http://0.0.0.0:11434` so containers can reach it at `http://host.docker.internal:11434`.
+  - Chat model: `openbmb/minicpm5-2b` (Ollama tag `openbmb/minicpm5-2b:latest`).
+  - Embedding model: `qwen3-embedding:0.6b`.
+- **Langfuse v4.101** already running at `http://localhost:3000` (containers reach it at `http://host.docker.internal:3000`).
+  - `/d/dev/langfuse/docker-compose.yml` sets `LANGFUSE_MIGRATION_V4_WRITE_MODE=${LANGFUSE_MIGRATION_V4_WRITE_MODE:-dual}`; web and worker were recreated to enable `/api/public/ingestion` for RAGFlow's patched client.
+
+## Start, verify, and rebuild
+
+### Check Ollama models from inside the container
 
 ```bash
-# From WSL at /mnt/d/dev/ragflow-demo
-# 1) start host Ollama (CUDA) if not running
-OLLAMA_HOST=0.0.0.0:11434 nohup setsid ollama serve >/tmp/ollama-serve.log 2>&1 &
-
-# 2) start RAGFlow v1.1.0
-cd infra/ragflow/docker && docker compose -f docker-compose.yml up -d && cd ../../..
-./infra/health.sh
-
-# 3) check Ollama models from inside the container
 cd infra/ragflow/docker
 docker compose -f docker-compose.yml exec ragflow-cpu curl -s http://host.docker.internal:11434/api/tags
-cd ../../..
-
-# 4) evaluate the POC
-python3 scripts/eval.py --self-test
-python3 scripts/eval.py
+cd ../..
 ```
-
-`scripts/eval.py` reads `RAGFLOW_API_BASE`, `RAGFLOW_API_KEY`,
-`RAGFLOW_DATASET_ID`, `RAGFLOW_CHAT_ID`, `RAGFLOW_CHAT_MODEL` from the
-environment or the gitignored root `.env`.
 
 ### Rebuilding the patched RAGFlow image
 
@@ -71,7 +85,9 @@ cd infra/ragflow/docker && docker compose -f docker-compose.yml up -d --no-deps 
 
 ### Live E2E user-journey test (Phase 6)
 
-User-approved Phase 6 scope is **read-only live user-journey E2E** for dataset/documents (no dataset mutation; optional upload/parse not implemented). The primary runner is **`e2e-inc/e2e`** in agent mode (OpenCode Console, `video: 'on'`, `@e2e-dev/html-reporter`); Playwright/Allure is retained as fallback. Persistent web UIs for headless services are deployed via `infra/ui/docker-compose.yml` so tooling footage shows each component's own UI, not just CLI output.
+User-approved Phase 6 scope is **read-only live user-journey E2E** for dataset/documents (no dataset mutation; optional upload/parse not implemented). Primary runner: **`e2e-inc/e2e`** in agent mode (OpenCode Console, `video: 'on'`, `@e2e-dev/html-reporter`, `timeout: 900000`); Playwright/Allure is retained as fallback. Persistent web UIs for headless services are deployed via `infra/ui/docker-compose.yml` so tooling footage shows each component's own UI, not just CLI output.
+
+One-time prerequisites: `edge-tts` for neural voiceover, the UI compose stack, a saved Kibana `ragflow_*` data view with `timeFieldName: ""` (for Discover), and the previous passing Allure report served on `:5050`.
 
 ```bash
 # Install WSL2 neural TTS (once; Windows SAPI fallback also works)
@@ -79,22 +95,26 @@ python3 -m pip install --user --break-system-packages edge-tts
 # Start persistent component UIs (Dozzle/Docker, Open WebUI/Ollama, Kibana/ES, phpMyAdmin/MySQL, Redis Insight/Kvrocks)
 docker compose --env-file infra/ragflow/docker/.env -f infra/ui/docker-compose.yml up -d
 
-# Primary e2e-inc/e2e run
+# Primary e2e-inc/e2e run (24 live steps, >8 min)
 npm run test:e2e
 python3 scripts/publish_e2e_video.py
 python3 scripts/generate_allure_report.py "$(cat .e2e/poc-run-id.txt)"
 
-# Live Allure 3 report on :5050 (shown in the video as E2E proof)
-python3 -m http.server 5050 --bind 127.0.0.1 --directory evidence/phase6/<last-run>/allure-report
+# Serve the new Allure 3 report on :5050 (shown in the next run's video as E2E proof)
+python3 -m http.server 5050 --bind 127.0.0.1 --directory "evidence/phase6/$(cat .e2e/poc-run-id.txt)/allure-report"
+
 # Optional 8x silent GIF preview for this README (outside evidence/)
-ffmpeg -y -i evidence/phase6/<run-id>/e2e-artifacts/video.webm -an -filter_complex "[0:v]setpts=PTS/8,fps=2,scale=480:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=2" -loop 0 assets/user-journey.gif
+ffmpeg -y -i "evidence/phase6/$(cat .e2e/poc-run-id.txt)/e2e-artifacts/video.webm" -an -filter_complex "[0:v]setpts=PTS/8,fps=2,scale=480:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=2" -loop 0 assets/user-journey.gif
+
 # Fallback Playwright/Allure run (optional)
 cd e2e && npx playwright test --config=playwright.config.ts
 ```
-- `e2e.config.ts` + `tests/user-journey.e2e.ts` run 24 `agent.act` / deterministic steps (>8 min, timeout `900000` ms), record live `.webm` footage with genuine scroll/expansion only, save `journey-timeline.json` and `api-calls.json`, and visit the actual UIs and sub-views: RAGFlow documents/chunks/assistant/chat (`8080`), MinIO/SILO (`9101`), Dozzle Docker (`9999`), Open WebUI/Ollama models (`8081`), Kibana Index Management + Discover (`5601`, requires time-less `ragflow_*` data view), phpMyAdmin document rows + table structure (`8082`), Redis Insight Browser + Workbench (`5540`), NATS JetStream + connections (`8222`), Langfuse tracing list + public trace API (`3000`), Langfuse OpenAPI/Swagger reference (`:3000/api/docs`), live Allure 3 report (`:5050`), and 11 live endpoint pages. **No terminal/CLI footage appears anywhere in the video.**
-- Visual evidence policy: user-journey footage shows actual component/tool UIs, the OpenAPI/Swagger reference, the live Allure 3 report from the last passing run, and live endpoint pages only; **zero CLI/terminal footage**, no screenshots, static cards, or image files (`0` image files in published evidence). `assets/user-journey.gif` is a separate 8× silent preview of the final WebM for this README, not part of the evidence set. Documented intentional limits: Langfuse trace detail lags ingestion ~18 min (exact fresh trace via public API), Open WebUI chat is unused (RAGFlow native chat is under test), Langfuse Sessions/Scores/Prompts/Datasets are out of POC scope, and RAGFlow admin `:9381` has no interactive web UI in v1.1.0. The publisher appends burned-in subtitles and a neural TTS voiceover via `scripts/narrate_video.py`; `scripts/generate_allure_report.py` builds the Allure 3 report with 11 nested API call steps and JSON response attachments. Repo scripts and full eval run outside the video; their results are published as `reports/eval-*.md` and `reports/prompt-static-*.md`.
-- Secrets are loaded from gitignored `.env` stores in memory only; credentials are never typed into the browser or printed in video/evidence.
-- Latest run: `evidence/phase6/20261226T052619Z/` — 1 e2e test passed (`8m 22s`); **narrated, subtitled** video (`501.41s`, **UI-only, zero CLI**) with 24 steps covering RAGFlow documents + `api-guide.md` 11 parsed chunks + assistant/chat/citations/refusal, SILO, Dozzle, Kibana index management + Discover (41 hits), phpMyAdmin rows + table structure, connected Kvrocks Browser + Workbench, NATS JetStream + connections, Open WebUI Ollama models, Langfuse UI list + exact public trace API, 11 live API responses, Langfuse OpenAPI/Swagger reference, and live Allure 3 report proving automated E2E execution; **0 PNG/screenshot files, 0 terminal frames**; secret scan **0 leaks**; Langfuse trace `trace-1798262888999502627`.
+
+- **Coverage:** `e2e.config.ts` + `tests/user-journey.e2e.ts` run 24 `agent.act` / deterministic steps with genuine scroll/expansion only, saving `journey-timeline.json` and `api-calls.json`. Views: RAGFlow documents/chunks/assistant/chat (`:8080`), MinIO/SILO (`:9101`), Dozzle Docker (`:9999`), Open WebUI/Ollama models (`:8081`), Kibana Index Management + Discover (`:5601`), phpMyAdmin rows + table structure (`:8082`), Redis Insight Browser + Workbench (`:5540`), NATS JetStream + connections (`:8222`), Langfuse tracing list + public trace API (`:3000`), Langfuse OpenAPI/Swagger reference (`:3000/api/docs`), live Allure 3 report (`:5050`), and 11 live endpoint pages. **No terminal/CLI footage anywhere in the video.**
+- **Evidence policy:** actual component/tool UIs, the OpenAPI/Swagger reference, the live Allure 3 report from the last passing run, and live endpoint pages only; **zero CLI/terminal footage**, no screenshots, static cards, or image files (`0` image files in published evidence). `assets/user-journey.gif` is a separate 8× silent README preview, not part of the evidence set. `scripts/narrate_video.py` burns in subtitles and neural TTS voiceover; `scripts/generate_allure_report.py` builds the Allure 3 report with 11 nested API call steps and JSON response attachments. Repo scripts and full eval run outside the video, publishing `reports/eval-*.md` and `reports/prompt-static-*.md`.
+- **Documented intentional limits:** Langfuse trace detail lags ingestion ~18 min (exact fresh trace via public API), Open WebUI chat is unused (RAGFlow native chat is under test), Langfuse Sessions/Scores/Prompts/Datasets are out of POC scope, and RAGFlow admin `:9381` has no interactive web UI in v1.1.0.
+- **Secrets:** loaded from gitignored `.env` stores in memory only; never typed into the browser or printed in video/evidence.
+- **Latest run:** `evidence/phase6/20261226T052619Z/` — 1 test passed (`8m 22s`); narrated, subtitled video (`501.41s`, UI-only, zero CLI) covering RAGFlow documents + `api-guide.md` 11 parsed chunks + assistant/chat/citations/refusal, SILO, Dozzle, Kibana index management + Discover (41 hits), phpMyAdmin rows + table structure, connected Kvrocks Browser + Workbench, NATS JetStream + connections, Open WebUI Ollama models, Langfuse UI list + exact public trace API, 11 live API responses, Langfuse OpenAPI/Swagger reference, and live Allure 3 report proving automated E2E execution; **0 PNG/screenshot files, 0 terminal frames**; secret scan **0 leaks**; Langfuse trace `trace-1798262888999502627`.
 
 ## Configured POC resources
 
@@ -119,7 +139,7 @@ cd e2e && npx playwright test --config=playwright.config.ts
 | 3 chat/demos | PASS with limitation — answerable questions answer with matching document citations; off-domain unanswerable returns `empty_response` with 0 references; domain-adjacent unanswerable is explicitly refused but RAGFlow still returns retrieved references | `evidence/phase3/chat-config.json`, `demo-a.json`, `demo-b.json`, `demo-c.json` |
 | 4 eval | PASS script — runs repeatably, exit 0, writes JSON+Markdown metrics; strict zero-citation refusal metric is 0% due to Phase 3 limitation | `evidence/phase4/eval-run.txt`, `reports/eval-20261225T054755Z.{json,md}` |
 | 5 Langfuse | PASS — trace `trace-1798177547517342246` named `openai_chat` (userId=tenant, sessionId=chat id) with a `chat` GENERATION: model `openbmb/minicpm5-2b`, prompt/citation-prompt/messages input, output, tokens input 651 / output 41 / total 692 | `evidence/phase5/trace-verified.json`, `trace-verified.txt`, `config.txt`, `ingestion-errors.txt` (diagnosis history) |
-| 6 live E2E | PASS — `e2e-inc/e2e` 1 test passed (`8m 22s`, 24 steps); **UI-only narrated video (`501.41s`) with zero CLI/terminal footage** showing RAGFlow documents/chunks/assistant/chat, MinIO/SILO, Dozzle, Kibana Index Management + Discover (41 hits), phpMyAdmin rows + table structure, Kvrocks Browser + Workbench, NATS JetStream + connections, Open WebUI, Langfuse UI list + exact public trace API, 11 live API responses, Langfuse OpenAPI/Swagger reference, and live Allure 3 report proving automated E2E execution; **0 PNG/screenshots**; Allure 3 report with 11 nested API call steps and JSON response attachments; secret scan **0 leaks**; trace `trace-1798262888999502627` | `evidence/phase6/20261226T052619Z/README.md`, `api/`, `api-calls.json`, `e2e-artifacts/`, `allure-report/`, `run-summary.json`; preview `assets/user-journey.gif` |
+| 6 live E2E | PASS — `e2e-inc/e2e` 1 test passed (`8m 22s`, 24 steps); UI-only narrated video (`501.41s`) with zero CLI/terminal footage showing RAGFlow documents/chunks/assistant/chat, MinIO/SILO, Dozzle, Kibana Index Management + Discover (41 hits), phpMyAdmin rows + table structure, Kvrocks Browser + Workbench, NATS JetStream + connections, Open WebUI, Langfuse UI list + exact public trace API, 11 live API responses, Langfuse OpenAPI/Swagger reference, and live Allure 3 report; 0 PNG/screenshots; Allure 3 with 11 nested API steps and JSON response attachments; secret scan 0 leaks; trace `trace-1798262888999502627` | `evidence/phase6/20261226T052619Z/README.md`, `api/`, `api-calls.json`, `e2e-artifacts/`, `allure-report/`, `run-summary.json`; preview `assets/user-journey.gif` |
 
 ### Evaluation baseline (`reports/eval-20261225T204110Z.md`)
 
@@ -182,3 +202,16 @@ Latest full eval run outside the user-journey video (previous live runs varied: 
    trace verification therefore uses the real OpenAI-compatible
    `/api/v1/openai/{chat_id}/chat/completions` call (the patched native tracing
    path and the path used by `scripts/eval.py`).
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| `docs/ragflow-poc-plan.md`, `docs/ragflow-poc-prompts.md` | Source-of-truth POC plan and copy-paste phase prompts |
+| `docs/tooling.md`, `docs/user-runbook.md` | Tool inventory, evidence policy, and operator runbook |
+| `tests/user-journey.e2e.ts`, `e2e.config.ts` | Primary `e2e-inc/e2e` 24-step live journey |
+| `scripts/` | `eval.py`, `narrate_video.py`, `publish_e2e_video.py`, `generate_allure_report.py`, prompt-eval tools |
+| `infra/` | Health check, UI compose stack, Langfuse v4 patch, patched Dockerfile, upstream RAGFlow checkout |
+| `sample-docs/`, `evaluations/`, `evals/` | 5 Markdown sample docs, 19-question eval set, prompt eval specs |
+| `evidence/phase*/`, `reports/` | Gate evidence, live video/Allure artifacts, eval and prompt reports |
+| `assets/user-journey.gif` | 8× silent README preview of the final narrated WebM |
