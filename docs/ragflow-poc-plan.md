@@ -272,6 +272,9 @@ Live footage MUST show each component/tool's **own UI or native interface**:
 - Actual live endpoint/API pages: raw API/JSON pages scrolled live, labeled as
   API evidence, not component UI.
 - Live OpenAPI/Swagger reference (`http://localhost:3000/api/docs`, served by Langfuse; RAGFlow v1.1.0 has no built-in Swagger UI) and the live Allure 3 report served from the last passing run (`http://localhost:5050/`) to prove automated E2E execution inside the video; narration must state truthfully that this run's Allure report is regenerated after the video finishes.
+- Component sub-views: RAGFlow parsed chunk detail (`/chunk/parsed/chunks?id=<dataset_id>&doc_id=<document_id>`), Kibana Discover (`/app/discover`), phpMyAdmin table structure (`route=/table/structure`), Redis Insight Workbench (`/0/workbench`), and NATS connections (`/connz`).
+- Kibana Discover prerequisite: saved `ragflow_*` data view with **no time field** (`timeFieldName: ""`); a time field causes the default "Last 15 minutes" window to exclude the Dec 25 indexed chunks ("No results match your search criteria").
+- Documented UI limits (intentional): Langfuse trace detail is omitted because UI analytics lags ingestion ~18 min (exact fresh trace verified via public trace API); Open WebUI chat is unused (RAGFlow native chat is under test); Langfuse Sessions/Scores/Prompts/Datasets are out of POC scope; RAGFlow admin `:9381` has no interactive web UI in v1.1.0.
 
 **No command-line/terminal footage anywhere in the user-journey video**, no
 screenshots, static evidence cards, or image files. Repo scripts and full eval

@@ -21,7 +21,7 @@ export default {
     },
   ],
   video: 'on',
-  timeout: 600_000,
+  timeout: 900_000,
   actionTimeout: 30_000,
   workers: 1,
   reporters: ['list', htmlReporter({ outputFile: 'evidence/e2e-report.html' })],

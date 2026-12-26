@@ -195,6 +195,7 @@ test('Cobalt Ledger POC connected live user journey', async ({ app, agent, scree
   const step = async (key: string, fn: () => Promise<void>, minDurationS = 20): Promise<void> => {
     currentStepKey = key;
     const startMs = Date.now();
+    const start_s = (startMs - testStart) / 1000;
     await fn();
     const elapsedS = (Date.now() - startMs) / 1000;
     if (elapsedS < minDurationS) {
@@ -238,6 +239,17 @@ test('Cobalt Ledger POC connected live user journey', async ({ app, agent, scree
   await step('ragflow_documents', async () => {
     await agent.act('open the cobalt-ledger-docs knowledge base and show its parsed documents list');
     await expect(screen.getByText('architecture.md', { exact: false }).first()).toBeVisible();
+  });
+
+  await step('ragflow_chunks', async () => {
+    const docsRes = await fetch(`${BASE}/api/v1/datasets/${DATASET_ID}/documents`, {
+      headers: { Authorization: API_KEY },
+    });
+    if (!docsRes.ok) throw new Error(`Documents API failed: HTTP ${docsRes.status}`);
+    const docsJson = await docsRes.json() as { data?: { docs?: Array<{ id: string; name: string }> } };
+    const docId = docsJson.data?.docs?.find((doc) => doc.name === 'api-guide.md')?.id;
+    if (!docId) throw new Error('api-guide.md not found in dataset documents');
+    await visitUi(browser, `${BASE}/chunk/parsed/chunks?id=${DATASET_ID}&doc_id=${docId}`, 2600);
   });
 
   await step('ragflow_assistant', async () => {
@@ -375,8 +387,17 @@ test('Cobalt Ledger POC connected live user journey', async ({ app, agent, scree
     await visitUi(browser, 'http://localhost:5601/app/management/data/index_management/indices', 2800);
   });
 
+  await step('kibana_discover', async () => {
+    await visitUi(browser, 'http://localhost:5601/app/discover', 2600);
+    const body = await browser.evaluate(() => document.body.innerText);
+    if (!body.includes('41')) throw new Error('Kibana Discover did not show 41 indexed documents');
+  });
   await step('phpmyadmin_ui', async () => {
     await visitUi(browser, 'http://localhost:8082/index.php?route=/sql&db=rag_flow&table=document', 2000);
+  });
+
+  await step('phpmyadmin_structure', async () => {
+    await visitUi(browser, 'http://localhost:8082/index.php?route=/table/structure&db=rag_flow&table=document', 2000);
   });
 
   await step('redisinsight_ui', async () => {
@@ -390,8 +411,16 @@ test('Cobalt Ledger POC connected live user journey', async ({ app, agent, scree
     await visitUi(browser, 'http://localhost:5540/0/browser', 1800);
   });
 
+  await step('redisinsight_workbench', async () => {
+    await visitUi(browser, 'http://localhost:5540/0/workbench', 2400);
+  });
+
   await step('nats_ui', async () => {
     await visitUi(browser, 'http://localhost:8222/jsz', 1400);
+  });
+
+  await step('nats_connections', async () => {
+    await visitUi(browser, 'http://localhost:8222/connz', 1400);
   });
 
   await step('openwebui_ui', async () => {
