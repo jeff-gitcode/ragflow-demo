@@ -163,15 +163,16 @@ Approved Phase 6 scope is **read-only live E2E** for dataset/documents (no datas
 
 ```bash
 # Preconditions: stack healthy (§3), UI containers up, Ollama models present, Langfuse up,
-# and the prior passing Allure report served on :5050 (see below).
+# saved Kibana ragflow_* data view with timeFieldName "" (for Discover), and the prior
+# passing Allure report served on :5050 (see below).
 
-# 1) Primary runner: e2e-inc/e2e (agent mode, Chromium over CDP, video on, 19 live steps)
+# 1) Primary runner: e2e-inc/e2e (agent mode, Chromium over CDP, video on, 24 live steps)
 npm run test:e2e
 
 # 2) Publish the video + HTML report into evidence/phase6/<run-id>/
 python3 scripts/publish_e2e_video.py
 
-# 3) Build the Allure 3 report (19 journey steps, 11 nested API-call steps with JSON attachments)
+# 3) Build the Allure 3 report (24 journey steps, 11 nested API-call steps with JSON attachments)
 python3 scripts/generate_allure_report.py "$(cat .e2e/poc-run-id.txt)"
 
 # 4) Serve the live Allure report (needed for the video's proof step; restart with the new run id)
@@ -185,9 +186,9 @@ python3 scripts/narrate_video.py <input-video.webm>
 cd e2e && npx playwright test --config=playwright.config.ts
 ```
 
-- Current run: **`20261226T011616Z`** — 1 test passed in `6m 46s`, 19 steps, narrated/silent video `407.73s`, zero CLI footage, 0 image files, secret scan 0 leaks, Langfuse trace `trace-1798247877724809800`.
-- Artifacts: `evidence/phase6/20261226T011616Z/` → `e2e-artifacts/video.webm`, `video-silent.webm`, `narration.srt`, `report.html`; `api/*.json`, `api-calls.json`, `journey-timeline.json`, `run-summary.json`, `allure-report/`, `allure-results/`.
-- README preview GIF: `assets/user-journey.gif` (8× silent).
+- Current run: **`20261226T052619Z`** — 1 test passed in `8m 22s`, 24 steps, narrated/silent video `501.41s`, zero CLI footage, 0 image files, secret scan 0 leaks, Langfuse trace `trace-1798262888999502627`.
+- Artifacts: `evidence/phase6/20261226T052619Z/` → `e2e-artifacts/video.webm`, `video-silent.webm`, `narration.srt`, `report.html`; `api/*.json`, `api-calls.json`, `journey-timeline.json`, `run-summary.json`, `allure-report/`, `allure-results/`.
+- README preview GIF: `assets/user-journey.gif` (8× silent, 62.5 s).
 - Current live Allure server: `http://localhost:5050` (already running, HTTP 200). If port 5050 is busy, stop the old server first.
 
 ---
