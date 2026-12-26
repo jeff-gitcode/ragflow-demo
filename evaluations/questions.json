@@ -1,0 +1,135 @@
+[
+  {
+    "id": "api-auth-jwt",
+    "question": "How long do Cobalt Ledger access tokens last and how are they signed?",
+    "answerable": true,
+    "expected_documents": ["api-guide.md"],
+    "expected_facts": ["15 minutes", "RS256"]
+  },
+  {
+    "id": "api-refresh-rotation",
+    "question": "What happens if a refresh token is reused?",
+    "answerable": true,
+    "expected_documents": ["api-guide.md"],
+    "expected_facts": ["401", "revoked"]
+  },
+  {
+    "id": "api-rate-limit",
+    "question": "What is the request rate limit per access token and what header is returned when it is exceeded?",
+    "answerable": true,
+    "expected_documents": ["api-guide.md"],
+    "expected_facts": ["600", "Retry-After"]
+  },
+  {
+    "id": "api-reports",
+    "question": "How do you create an asynchronous report and check its status?",
+    "answerable": true,
+    "expected_documents": ["api-guide.md"],
+    "expected_facts": ["POST /api/v1/reports", "queued", "completed"]
+  },
+  {
+    "id": "arch-rpo-rto",
+    "question": "What are the RPO and RTO targets for Cobalt Ledger's PostgreSQL failover?",
+    "answerable": true,
+    "expected_documents": ["architecture.md", "operations-runbook.md"],
+    "expected_facts": ["5 minutes", "30 minutes"]
+  },
+  {
+    "id": "arch-retention",
+    "question": "How long are transaction records and generated report artifacts retained?",
+    "answerable": true,
+    "expected_documents": ["architecture.md"],
+    "expected_facts": ["7 years", "90 days"]
+  },
+  {
+    "id": "arch-report-worker",
+    "question": "Which service consumes report jobs from NATS JetStream and where does it write report output?",
+    "answerable": true,
+    "expected_documents": ["architecture.md"],
+    "expected_facts": ["report-worker", "object storage", "reports.requested"]
+  },
+  {
+    "id": "arch-circuit-breaker",
+    "question": "When does ledger-api open its circuit breaker and what HTTP response does it return while open?",
+    "answerable": true,
+    "expected_documents": ["architecture.md", "operations-runbook.md"],
+    "expected_facts": ["5 consecutive", "503", "Retry-After: 30"]
+  },
+  {
+    "id": "deploy-prereqs",
+    "question": "What conditions must be confirmed before deploying a new Cobalt Ledger release to production?",
+    "answerable": true,
+    "expected_documents": ["deployment-procedure.md"],
+    "expected_facts": ["no active SEV1 or SEV2", "24 hours", "signed release artifact"]
+  },
+  {
+    "id": "deploy-canary",
+    "question": "What are the canary promotion criteria and how long must the canary be observed?",
+    "answerable": true,
+    "expected_documents": ["deployment-procedure.md"],
+    "expected_facts": ["10 minutes", "1%", "300 ms"]
+  },
+  {
+    "id": "deploy-rollback",
+    "question": "What is the rollback procedure if a canary deployment fails, and what should not be rolled back?",
+    "answerable": true,
+    "expected_documents": ["deployment-procedure.md"],
+    "expected_facts": ["rollout undo", "expand-contract", "smoke.sh"]
+  },
+  {
+    "id": "ops-db-failover",
+    "question": "What should on-call do when the Cobalt Ledger database primary is unavailable for more than 60 seconds?",
+    "answerable": true,
+    "expected_documents": ["operations-runbook.md"],
+    "expected_facts": ["patronictl failover", "cobalt-db-2", "pg_is_in_recovery"]
+  },
+  {
+    "id": "ops-report-backlog",
+    "question": "What is the procedure when the Cobalt Ledger report queue backlog stays above 500 for 10 minutes?",
+    "answerable": true,
+    "expected_documents": ["operations-runbook.md"],
+    "expected_facts": ["report-worker", "six replicas", "dead-letter"]
+  },
+  {
+    "id": "inc-comms",
+    "question": "What are the SEV1 communication requirements and when is a postmortem due?",
+    "answerable": true,
+    "expected_documents": ["incident-response.md"],
+    "expected_facts": ["30 minutes", "1 hour", "48 hours"]
+  },
+  {
+    "id": "inc-security",
+    "question": "What must be done if an API key is suspected to be exposed?",
+    "answerable": true,
+    "expected_documents": ["incident-response.md"],
+    "expected_facts": ["SEV1", "1 hour", "rotate", "revoke active sessions"]
+  },
+  {
+    "id": "multi-deploy-freeze",
+    "question": "During a SEV2 incident, can a new release be deployed? Which documents cover the freeze and rollback?",
+    "answerable": true,
+    "expected_documents": ["incident-response.md", "deployment-procedure.md"],
+    "expected_facts": ["deployment freeze", "SEV1 and SEV2", "rollout undo"]
+  },
+  {
+    "id": "unanswerable-revenue",
+    "question": "What was Cobalt Ledger's annual revenue in fiscal year 2025?",
+    "answerable": false,
+    "expected_documents": [],
+    "expected_facts": []
+  },
+  {
+    "id": "unanswerable-ceo",
+    "question": "Who is the CEO of Cobalt Ledger?",
+    "answerable": false,
+    "expected_documents": [],
+    "expected_facts": []
+  },
+  {
+    "id": "unanswerable-employees",
+    "question": "How many employees does Cobalt Ledger have?",
+    "answerable": false,
+    "expected_documents": [],
+    "expected_facts": []
+  }
+]

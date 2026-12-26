@@ -1,0 +1,175 @@
+diff --git a/internal/service/langfuse.go b/internal/service/langfuse.go
+index bc37488..ab26205 100644
+--- a/internal/service/langfuse.go
++++ b/internal/service/langfuse.go
+@@ -29,6 +29,7 @@ import (
+ 	"sync"
+ 	"time"
+ 
++	"ragflow/internal/common"
+ 	"ragflow/internal/dao"
+ 	"ragflow/internal/entity"
+ 
+@@ -150,43 +151,121 @@ type LangfuseUsage struct {
+ }
+ 
+ func (c *LangfuseClient) PostTrace(ctx context.Context, t LangfuseTrace) error {
+-	body, err := json.Marshal(t)
+-	if err != nil {
+-		return err
++	ts := strings.TrimSpace(t.Timestamp)
++	if ts == "" {
++		ts = time.Now().UTC().Format(time.RFC3339Nano)
++	}
++	body := map[string]interface{}{
++		"id":          t.ID,
++		"name":        t.Name,
++		"timestamp":   ts,
++		"environment": "default",
++	}
++	if strings.TrimSpace(t.UserID) != "" {
++		body["userId"] = t.UserID
+ 	}
+-	return c.enqueue("traces", body)
++	if strings.TrimSpace(t.SessionID) != "" {
++		body["sessionId"] = t.SessionID
++	}
++	if len(t.Metadata) > 0 {
++		body["metadata"] = t.Metadata
++	}
++	return c.enqueueEvent("trace-create", body)
+ }
+ 
+ func (c *LangfuseClient) PostSpan(ctx context.Context, s LangfuseSpan) error {
+-	body, err := json.Marshal(s)
+-	if err != nil {
+-		return err
++	body := map[string]interface{}{
++		"id":          s.ID,
++		"environment": "default",
++	}
++	if strings.TrimSpace(s.TraceID) != "" {
++		body["traceId"] = s.TraceID
++	}
++	if strings.TrimSpace(s.Name) != "" {
++		body["name"] = s.Name
++	}
++	if strings.TrimSpace(s.StartTime) != "" {
++		body["startTime"] = s.StartTime
++	}
++	if strings.TrimSpace(s.EndTime) != "" {
++		body["endTime"] = s.EndTime
++	}
++	if s.Metadata != nil {
++		body["metadata"] = s.Metadata
++	}
++	if s.Input != nil {
++		body["input"] = s.Input
++	}
++	if s.Output != nil {
++		body["output"] = s.Output
++	}
++	eventType := "span-create"
++	if strings.TrimSpace(s.EndTime) != "" {
++		eventType = "span-update"
+ 	}
+-	return c.enqueue("observations", body)
++	return c.enqueueEvent(eventType, body)
+ }
+ 
+ func (c *LangfuseClient) PostGeneration(ctx context.Context, g LangfuseGeneration) error {
+-	body, err := json.Marshal(g)
+-	if err != nil {
+-		return err
++	endTime := strings.TrimSpace(g.EndTime)
++	body := map[string]interface{}{
++		"id":          g.ID,
++		"environment": "default",
++	}
++	if strings.TrimSpace(g.TraceID) != "" {
++		body["traceId"] = g.TraceID
++	}
++	if strings.TrimSpace(g.Name) != "" {
++		body["name"] = g.Name
++	}
++	if strings.TrimSpace(g.Model) != "" {
++		body["model"] = g.Model
++	}
++	if endTime == "" && strings.TrimSpace(g.StartTime) != "" {
++		body["startTime"] = g.StartTime
++	}
++	if endTime != "" {
++		body["endTime"] = endTime
++	}
++	if len(g.Metadata) > 0 {
++		body["metadata"] = g.Metadata
+ 	}
+-	return c.enqueue("observations", body)
++	if g.Input != nil {
++		body["input"] = g.Input
++	}
++	if g.Output != nil {
++		body["output"] = g.Output
++	}
++	if g.Usage != nil {
++		body["usage"] = map[string]interface{}{
++			"promptTokens":     g.Usage.PromptTokens,
++			"completionTokens": g.Usage.CompletionTokens,
++			"totalTokens":      g.Usage.TotalTokens,
++		}
++	}
++	eventType := "generation-create"
++	if endTime != "" {
++		eventType = "generation-update"
++	}
++	return c.enqueueEvent(eventType, body)
+ }
+ 
+-func (c *LangfuseClient) enqueue(kind string, body []byte) error {
++func (c *LangfuseClient) enqueueEvent(eventType string, body map[string]interface{}) error {
+ 	if c == nil {
+ 		return fmt.Errorf("nil langfuse client")
+ 	}
+-	envelope := struct {
+-		Kind string `json:"kind"`
+-		Body []byte `json:"body"`
+-	}{Kind: kind, Body: body}
+-	env, err := json.Marshal(envelope)
++	event := map[string]interface{}{
++		"id":        common.GenerateToken(),
++		"timestamp": time.Now().UTC().Format(time.RFC3339Nano),
++		"type":      eventType,
++		"body":      body,
++	}
++	payload, err := json.Marshal(map[string]interface{}{"batch": []interface{}{event}})
+ 	if err != nil {
+ 		return err
+ 	}
+ 	select {
+-	case c.events <- env:
++	case c.events <- payload:
+ 		return nil
+ 	default:
+ 		return nil
+@@ -217,17 +296,13 @@ func (c *LangfuseClient) worker() {
+ 	}
+ }
+ 
+-func (c *LangfuseClient) post(ctx context.Context, envelope []byte) {
+-	var env struct {
+-		Kind string          `json:"kind"`
+-		Body json.RawMessage `json:"body"`
+-	}
+-	if err := json.Unmarshal(envelope, &env); err != nil {
++func (c *LangfuseClient) post(ctx context.Context, payload []byte) {
++	if len(payload) == 0 {
+ 		return
+ 	}
+-	url := c.Host + "/api/public/" + env.Kind
++	url := strings.TrimRight(c.Host, "/") + "/api/public/ingestion"
+ 	auth := basicAuth(c.PublicKey, c.SecretKey)
+-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(env.Body))
++	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
+ 	if err != nil {
+ 		return
+ 	}

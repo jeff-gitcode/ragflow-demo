@@ -1,0 +1,28 @@
+# Local secrets and checkouts — never commit
+.env
+infra/.env
+infra/ragflow/
+# Python bytecode
+__pycache__/
+*.pyc
+# E2E dependencies and transient Playwright output
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
+node_modules/
+.e2e/results/
+.e2e/cache/
+.e2e/sessions/
+.e2e/report.json
+.e2e/ai-trace.json
+.e2e/timings.json
+.e2e/junit.xml
+.e2e/summary.md
+.e2e/ctrf.json
+.e2e/logs/
+.e2e/videos/
+# Large generated evidence and local captures (not source-controlled)
+evidence/
+reports/
+.e2e/
+.video-e2e/

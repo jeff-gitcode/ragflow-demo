@@ -1,0 +1,79 @@
+name: ragflow-ui
+
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    container_name: ragflow-ui-dozzle
+    ports:
+      - "127.0.0.1:9999:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - ragflow_ui
+    restart: unless-stopped
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.14.0
+    container_name: ragflow-ui-ollama
+    ports:
+      - "127.0.0.1:8081:8080"
+    environment:
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      ENABLE_OLLAMA_API: "true"
+      WEBUI_AUTH: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - open_webui_data:/app/backend/data
+    networks:
+      - ragflow_ui
+    restart: unless-stopped
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.3
+    container_name: ragflow-ui-kibana
+    ports:
+      - "127.0.0.1:5601:5601"
+    environment:
+      ELASTICSEARCH_HOSTS: http://es01:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}
+    networks:
+      - ragflow_ui
+    restart: unless-stopped
+
+  phpmyadmin:
+    image: phpmyadmin:5.2.1
+    container_name: ragflow-ui-mysql
+    ports:
+      - "127.0.0.1:8082:80"
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: "3306"
+      PMA_USER: root
+      PMA_PASSWORD: ${MYSQL_PASSWORD}
+      UPLOAD_LIMIT: 1M
+    networks:
+      - ragflow_ui
+    restart: unless-stopped
+
+  redisinsight:
+    image: redis/redisinsight:latest
+    container_name: ragflow-ui-kvrocks
+    ports:
+      - "127.0.0.1:5540:5540"
+    environment:
+      RI_REDIS_HOST: kvrocks
+      RI_REDIS_PORT: "6379"
+      RI_REDIS_PASSWORD: ${REDIS_PASSWORD}
+    networks:
+      - ragflow_ui
+    restart: unless-stopped
+
+networks:
+  ragflow_ui:
+    external: true
+    name: docker_ragflow
+
+volumes:
+  open_webui_data:
